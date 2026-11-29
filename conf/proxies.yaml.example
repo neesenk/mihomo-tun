@@ -31,6 +31,64 @@ proxies:
   #   tls: true
   #   servername: example.com
 
+  # ---- 链式代理(dialer-proxy):经另一个节点建隧道再连本节点
+  # 适用:本机直连 VPS 的线路差(如家宽出国拥堵),但到某个中转节点快、中转节点到 VPS 也快。
+  #   本机 ──(tailnet)──> relay ──> VPS ──> 目标网站
+  # relay 只转发到 VPS 的加密流量(看不到内容);网站看到的出口仍是 VPS 的 IP。
+  # dialer-proxy 填节点名或代理组名(每个节点都有同名组,可以直接写节点名)。
+  # - name: relay                 # 中转节点,例如办公网里的一台机器
+  #   type: socks5
+  #   server: 100.81.1.1
+  #   port: 7891
+  #   username: CHANGE_ME
+  #   password: "CHANGE_ME"
+  # - name: vps-reality           # 直连 VPS
+  #   type: vless
+  #   server: 203.0.113.10        # VPS 公网 IP
+  #   port: 443
+  #   uuid: 00000000-0000-0000-0000-000000000000
+  #   network: tcp
+  #   tls: true
+  #   udp: true
+  #   flow: xtls-rprx-vision
+  #   servername: www.microsoft.com
+  #   reality-opts:
+  #     public-key: CHANGE_ME
+  #     short-id: CHANGE_ME
+  #   client-fingerprint: chrome
+  # - name: vps-via-relay         # 同一台 VPS,经 relay 连接
+  #   type: vless
+  #   server: 203.0.113.10
+  #   port: 443
+  #   uuid: 00000000-0000-0000-0000-000000000000
+  #   network: tcp
+  #   tls: true
+  #   udp: true
+  #   flow: xtls-rprx-vision
+  #   servername: www.microsoft.com
+  #   reality-opts:
+  #     public-key: CHANGE_ME
+  #     short-id: CHANGE_ME
+  #   client-fingerprint: chrome
+  #   dialer-proxy: relay
+  # 配合下面的 CHAIN 组使用:优先走链式,relay 不可用时退回直连 VPS
+  #
+  # 多跳:每个节点的 dialer-proxy 写它的前一跳,串成一条链;规则 / 代理组只引用最后一跳。
+  #   本机 ──> relay ──> vps-kr ──> vps-sg-via-kr ──> 目标网站(出口是 vps-sg 的 IP)
+  # - name: vps-kr                # 第 2 跳:经 relay 连接
+  #   type: vless
+  #   server: 198.51.100.20
+  #   ...                         # 其余同 vps-reality
+  #   dialer-proxy: relay
+  # - name: vps-sg-via-kr         # 第 3 跳(出口):经 vps-kr 连接
+  #   type: vless
+  #   server: 203.0.113.10
+  #   ...
+  #   dialer-proxy: vps-kr
+  # 注意:每一跳要能访问下一跳的 server(下一跳写 tailnet IP 时,前一跳也要在 tailnet 里);
+  # UDP 要每一跳都支持;每多一跳多一份延迟和故障点,一般 2~3 跳够用。
+  # dialer-proxy 也可以写代理组(如 fallback 组),中间某跳挂了自动换;旧的 type: relay 组已废弃。
+
 # ============================================================ 代理组(可选)
 # 写法同 mihomo,原样追加到生成的组后面。已自动生成的组(不要重名):
 #   PROXY(所有节点,类型见 mihomo-tun.conf 的 PROXY_GROUP_TYPE)、每个节点一个同名组
@@ -66,6 +124,11 @@ proxy-groups:
   #   type: url-test
   #   use: [nodes]
   #   filter: "(?i)hk|香港"
+  #   url: https://www.gstatic.com/generate_204
+  #   interval: 300
+  # - name: CHAIN                # 链式优先,relay 挂了退回直连 VPS(见 proxies 里的链式代理示例)
+  #   type: fallback             # 不用 url-test:链式多一跳,延迟略高但带宽可能高得多
+  #   proxies: [vps-via-relay, vps-reality]
   #   url: https://www.gstatic.com/generate_204
   #   interval: 300
 
