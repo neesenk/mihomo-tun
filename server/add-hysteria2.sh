@@ -5,7 +5,7 @@ set -Eeuo pipefail
 # 前提: Ubuntu + systemd 服务 mihomo,配置在 /etc/mihomo/config.yaml 且已有 listeners:
 #       (即 install-mihomo-tailscale.sh 装好的环境),
 #       服务以 mihomo 用户运行(绑定 443 需要 AmbientCapabilities=CAP_NET_BIND_SERVICE)。
-# 用法: sudo bash add-hysteria2.sh [端口,默认 443]
+# 用法: sudo bash add-hysteria2.sh [端口,默认 443] [客户端节点名,默认 <主机名>-hy2]
 # 现有的 socks / reality 等入站不动;改之前备份配置,校验或启动失败自动还原。
 # 完成后打印客户端节点;云厂商控制台的防火墙 / 安全组需要手动放行 UDP 端口。
 # Hysteria2 走 QUIC,拥塞控制不因丢包降速,适合丢包高、晚高峰拥堵的线路(TCP 的 reality 会被拖得很慢)。
@@ -14,6 +14,7 @@ readonly CONFIG_DIR="/etc/mihomo"
 readonly CONFIG_PATH="${CONFIG_DIR}/config.yaml"
 readonly MIHOMO="/usr/local/bin/mihomo"
 readonly PORT="${1:-443}"
+readonly NODE_NAME="${2:-$(hostname -s)-hy2}"
 readonly SNI="www.bing.com"
 readonly CRT="${CONFIG_DIR}/hy2.crt"
 readonly KEY="${CONFIG_DIR}/hy2.key"
@@ -89,10 +90,10 @@ fp="$(openssl x509 -in "${CRT}" -noout -fingerprint -sha256 | cut -d= -f2)"
 ip="$(curl -s --max-time 5 https://api.ipify.org || echo '<VPS 公网 IP>')"
 
 printf '\n完成。拥塞控制:%s\n' "$(sysctl -n net.ipv4.tcp_congestion_control)"
-printf '记得在腾讯云控制台的防火墙放行 UDP %s。\n\n' "${PORT}"
+printf '记得在云厂商控制台的防火墙 / 安全组放行 UDP %s,否则客户端连接超时。\n\n' "${PORT}"
 cat <<EOF
 客户端节点(加进 mihomo / Clash Verge 的 proxies):
-  - name: qcloud-sg-hy2
+  - name: ${NODE_NAME}
     type: hysteria2
     server: ${ip}
     port: ${PORT}
