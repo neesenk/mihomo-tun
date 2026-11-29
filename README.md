@@ -142,6 +142,19 @@ resolv.conf。
   其余按 `FINAL_POLICY`。不要用 `DIRECT`,它会让公网流量绕过 exit node。
 - mihomo 停止后 TUN 网卡消失,resolved 的分流配置随之失效,这些域名恢复正常解析。
 
+## 服务端:Hysteria2
+
+本机到 VPS 的线路丢包高(如家宽晚高峰出国)时,TCP 上的 vless/reality 会被拖到很慢。
+`server/add-hysteria2.sh` 在 VPS 的 mihomo 上加一个 Hysteria2(QUIC/UDP)入站,并开启 BBR:
+```sh
+scp server/add-hysteria2.sh <user>@<vps>:
+ssh -t <user>@<vps> 'sudo bash add-hysteria2.sh'   # 默认 UDP 443,可传端口参数
+```
+- 证书自签,客户端用 `fingerprint` 固定,不需要域名;脚本最后打印客户端节点,贴进 `proxies.yaml` 即可
+- 云厂商控制台的防火墙 / 安全组要手动放行该 UDP 端口,否则客户端连接超时
+- 客户端 `up` / `down` 填本机实际带宽:Hysteria2 按这个速率发送,填太大反而丢包更多
+- 运营商对 UDP 限速时效果会打折扣,建议和 reality 节点放在同一个 `fallback` 组里互为备份
+
 ## 已知限制
 
 - 只处理 IPv4(`ipv6: false`),IPv6 流量不经过代理
