@@ -142,7 +142,20 @@ resolv.conf。
   其余按 `FINAL_POLICY`。不要用 `DIRECT`,它会让公网流量绕过 exit node。
 - mihomo 停止后 TUN 网卡消失,resolved 的分流配置随之失效,这些域名恢复正常解析。
 
-## 服务端:Hysteria2
+## 服务端
+
+`server/` 下是出口 VPS(Ubuntu)上用的脚本:
+
+- `install-mihomo-tailscale.sh`:安装 mihomo 为 systemd 服务,在 Tailscale IP 上提供带认证的 SOCKS5(默认 7891,TCP/UDP),
+  即 `proxies.yaml` 里 tailnet 节点连的那个端口。已有 `/etc/mihomo/config.yaml` 时保留不覆盖
+- `add-hysteria2.sh`:在上面的 mihomo 上加 Hysteria2 公网入站,见下节
+
+```sh
+scp server/install-mihomo-tailscale.sh <user>@<vps>:
+ssh -t <user>@<vps> 'sudo bash install-mihomo-tailscale.sh'   # 需先安装并登录 Tailscale
+```
+
+### Hysteria2
 
 本机到 VPS 的线路丢包高(如家宽晚高峰出国)时,TCP 上的 vless/reality 会被拖到很慢。
 `server/add-hysteria2.sh` 在 VPS 的 mihomo 上加一个 Hysteria2(QUIC/UDP)入站,并开启 BBR:

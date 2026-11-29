@@ -2,7 +2,8 @@
 set -Eeuo pipefail
 
 # 在 VPS(出口节点)上给已运行的 mihomo 增加 Hysteria2 入站(UDP),并开启 BBR。
-# 前提: Ubuntu + systemd 服务 mihomo,配置在 /etc/mihomo/config.yaml 且已有 listeners:,
+# 前提: Ubuntu + systemd 服务 mihomo,配置在 /etc/mihomo/config.yaml 且已有 listeners:
+#       (即 install-mihomo-tailscale.sh 装好的环境),
 #       服务以 mihomo 用户运行(绑定 443 需要 AmbientCapabilities=CAP_NET_BIND_SERVICE)。
 # 用法: sudo bash add-hysteria2.sh [端口,默认 443]
 # 现有的 socks / reality 等入站不动;改之前备份配置,校验或启动失败自动还原。
