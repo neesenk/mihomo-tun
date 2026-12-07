@@ -66,7 +66,9 @@ DNS_LISTEN=127.0.0.1:1053
 # mihomo 的上游 DNS。auto: 使用系统当前的 DNS(内网域名需要它);也可手动写,如 "10.134.0.0 223.5.5.5"
 DNS_NAMESERVERS=auto
 FAKE_IP_RANGE=198.18.0.1/16
-FAKE_IP_FILTER="+.ts.net +.lan +.local"
+# 不分配 fake-ip 的域名。"*" 表示不带点的主机短名:macOS 上 tailscale --accept-dns=false 时,
+# 短名要靠网卡搜索域补全成 <名字>.<tailnet>.ts.net,不能被 fake-ip 截走
+FAKE_IP_FILTER="* +.ts.net +.lan +.local"
 
 # 连接 tailnet 内的代理节点时绑定 Tailscale 网卡(节点是 tailnet 内的机器时必须为 yes);公网节点始终走物理网卡
 PROXY_VIA_TAILSCALE=yes

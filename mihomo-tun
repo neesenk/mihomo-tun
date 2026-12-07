@@ -181,7 +181,7 @@ load_conf() {
   DNS_LISTEN=127.0.0.1:1053
   DNS_NAMESERVERS=auto
   FAKE_IP_RANGE=198.18.0.1/16
-  FAKE_IP_FILTER="+.ts.net +.lan +.local"
+  FAKE_IP_FILTER="* +.ts.net +.lan +.local"
 
   PROXY_VIA_TAILSCALE=yes
   PROXY_GROUP=PROXY
