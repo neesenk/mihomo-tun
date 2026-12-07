@@ -394,7 +394,8 @@ linux_del_prio_range() {
   done
 }
 
-# 局域网里有 100.x 设备主动访问本机时,Tailscale 的 ts-input 链会把它们当伪造源丢弃
+# Tailscale 的 ts-input 链会丢弃从非 tailscale0 网卡进来的 100.64/10 源地址:局域网 100.x 设备主动访问本机、
+# 本机访问 100.64.x 内网服务(如公司 SGW)的回包都会被丢,LAN_IFACE 用来放行
 linux_fw() {  # linux_fw add|del
   [ -n "$LAN_IFACE" ] || return 0
   have iptables || { warn "未找到 iptables,跳过 LAN_IFACE 防火墙放行"; return 0; }

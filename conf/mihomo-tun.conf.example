@@ -21,8 +21,11 @@ LOCAL_CIDRS="100.0.0.0/8 10.0.0.0/8 172.16.0.0/12 192.168.0.0/16"
 # Tailscale 网卡名。auto: Linux 为 tailscale0,macOS 自动识别 utunN
 TS_IFACE=auto
 
-# [仅 Linux] 局域网里有 100.x 设备要主动访问本机时,填写本机局域网网卡名,
-# 会在 Tailscale 的 ts-input 链中放行这些包
+# [仅 Linux] 本机局域网网卡名(如 ens3),在 Tailscale 的 ts-input 链中放行从该网卡进来的 100.64.0.0/10 源地址
+# (TAILNET_CIDRS 仍丢弃)。以下情况需要填写:
+#   - 局域网里有 100.x 设备要主动访问本机
+#   - 本机要访问 100.64.x 的内网服务(如公司 SGW):回包会被 Tailscale 当伪造包丢弃,
+#     现象是 TCP 握手超时,但抓包能看到对方回了 SYN-ACK
 LAN_IFACE=""
 
 # [仅 Linux] 策略路由优先级起点:tailnet 规则占 BASE..BASE+9,本地规则占 BASE+10 起;
