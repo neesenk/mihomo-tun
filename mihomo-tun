@@ -563,15 +563,74 @@ mac_routes_up() {
   else
     warn "未找到 Tailscale 网卡(Tailscale 未连接?),跳过 tailnet 路由"
   fi
+  mac_magicdns up
 }
 
+# restart 时设 KEEP_TS_DNS=1:不恢复 Tailscale 的 accept-dns,避免 DNS 来回切换
 mac_routes_down() {
+  [ "${KEEP_TS_DNS:-}" = 1 ] || mac_magicdns down
   [ -f "$ROUTES_STATE" ] || return 0
   local flag dst
   while read -r flag dst; do
     [ -n "$dst" ] && route -q -n delete "$flag" "$dst" >/dev/null 2>&1
   done <"$ROUTES_STATE"
   rm -f "$ROUTES_STATE"
+}
+
+# ---- MagicDNS 解析(macOS)
+# Tailscale 接管 DNS(accept-dns=true)时,100.100.100.100 是系统默认 resolver,公网查询由 tailscaled
+# 从物理网卡直接发给系统 DNS,绕过 mihomo,在国内会被污染。所以自动关闭 accept-dns(记录下来,stop/uninstall 时恢复),
+# 再用 configd 动态配置补上 MagicDNS:<tailnet>.ts.net 交给 MAGICDNS_IP,并作为搜索域支持节点短名。
+# 动态配置不改网卡设置,重启后消失,由 routes-up 任务在网络变化时和每 60 秒重新确认。
+MAC_DNS_KEY=State:/Network/Service/mihomo-tun-magicdns/DNS
+
+mac_dns_flush() { dscacheutil -flushcache 2>/dev/null; killall -HUP mDNSResponder 2>/dev/null; }
+
+mac_magicdns() {  # up|down
+  local mark=$STATE_DIR/magicdns off=$STATE_DIR/ts_accept_dns_off suffix cur
+  if [ "$1" = down ]; then
+    if [ -f "$mark" ]; then
+      printf 'remove %s\n' "$MAC_DNS_KEY" | scutil >/dev/null 2>&1
+      rm -f "$mark"; mac_dns_flush
+    fi
+    if [ -f "$off" ]; then
+      ts_cli set --accept-dns=true >/dev/null 2>&1 && info "已恢复 Tailscale accept-dns=true"
+      rm -f "$off"
+    fi
+    return 0
+  fi
+
+  [ -n "$MAGICDNS_IP" ] && [ "$MAGICDNS_LINK" != no ] || return 0
+  if [ "$(ts_prefs_corpdns)" = true ]; then
+    if ts_cli set --accept-dns=false >/dev/null 2>&1; then
+      mkdir -p "$STATE_DIR"; touch "$off"
+      info "Tailscale 接管了系统 DNS(公网查询绕过 mihomo,会被污染),已执行 tailscale set --accept-dns=false"
+    else
+      warn "关闭 Tailscale accept-dns 失败,公网 DNS 查询会绕过 mihomo"
+    fi
+  fi
+
+  suffix=$(ts_magicdns_suffix)
+  [ -n "$suffix" ] || return 0
+  cur=$(printf 'show %s\n' "$MAC_DNS_KEY" | scutil 2>/dev/null)
+  if echo "$cur" | grep -qF " : $suffix" && echo "$cur" | grep -qF " : $MAGICDNS_IP"; then
+    [ -f "$mark" ] || { mkdir -p "$STATE_DIR"; touch "$mark"; }
+    return 0
+  fi
+  if scutil >/dev/null 2>&1 <<EOF
+d.init
+d.add ServerAddresses * $MAGICDNS_IP
+d.add SearchDomains * $suffix
+d.add SupplementalMatchDomains * $suffix
+d.add SupplementalMatchDomainsNoSearch # 0
+set $MAC_DNS_KEY
+EOF
+  then
+    mkdir -p "$STATE_DIR"; touch "$mark"; mac_dns_flush
+    info "MagicDNS: $suffix -> $MAGICDNS_IP(并作为搜索域,支持节点短名)"
+  else
+    warn "设置 MagicDNS 解析失败"
+  fi
 }
 
 mac_routes_show() {
@@ -1329,7 +1388,7 @@ cmd_restart() {
   [ "$(which_parts "$SVC_PART")" ] && arm_rollback "$SVC_ROLLBACK"
   for p in $(which_parts "$SVC_PART"); do
     if [ "$p" = routes ]; then
-      cmd_routes_down; svc restart routes
+      KEEP_TS_DNS=1 cmd_routes_down; svc restart routes
     else
       cmd_render; svc restart mihomo
       [ "$OS" = darwin ] && cmd_dns_up
@@ -1421,14 +1480,23 @@ cmd_verify() {
   fi
 
   local doms d got
-  if [ "$OS" = linux ] && [ -n "$MAGICDNS_IP" ] && [ -f "$STATE_DIR/magicdns" ]; then
+  if [ "$OS" = darwin ] && [ -n "$MAGICDNS_IP" ] && [ "$MAGICDNS_LINK" != no ] && [ "$(ts_prefs_corpdns)" = true ]; then
+    fail=1
+    echo
+    echo "FAIL Tailscale 接管了系统 DNS(accept-dns=true),公网查询绕过 mihomo,会被污染;routes-up 任务会自动关闭它"
+  fi
+  if [ -n "$MAGICDNS_IP" ] && [ -f "$STATE_DIR/magicdns" ]; then
     local self peer
     echo
     echo "== MagicDNS (系统解析 tailnet 节点) =="
     self=$(ts_cli status --json 2>/dev/null | sed -n 's/.*"DNSName": *"\([^"]*\)\.".*/\1/p' | head -1)
     peer=$(ts_cli status 2>/dev/null | awk '$1 ~ /^100\./ && NR > 1 { print $2; exit }')
     for d in $self ${self%%.*} $peer; do
-      got=$(timeout 8 getent ahostsv4 "$d" 2>/dev/null | awk 'NR == 1 { print $1 }')
+      if [ "$OS" = darwin ]; then
+        got=$(dscacheutil -q host -a name "$d" 2>/dev/null | awk '/^ip_address:/ { print $2; exit }')
+      else
+        got=$(timeout 8 getent ahostsv4 "$d" 2>/dev/null | awk 'NR == 1 { print $1 }')
+      fi
       if [ -n "$got" ] && in_cidr "$got" 100.64.0.0/10; then
         printf 'OK   %-34s -> %s\n' "$d" "$got"
       else

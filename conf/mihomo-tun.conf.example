@@ -7,9 +7,12 @@ TAILNET_CIDRS="100.81.1.0/24"
 
 # MagicDNS 地址,走 Tailscale;*.ts.net 域名用它解析。留空则不处理
 MAGICDNS_IP=100.100.100.100
-# [仅 Linux] 在 systemd-resolved 的 Tailscale 网卡上配置 MagicDNS,让系统能解析 *.ts.net 与节点短名
+# 配置 MagicDNS,让系统能解析 *.ts.net 与节点短名
+# Linux: 配在 systemd-resolved 的 Tailscale 网卡上
 #   auto: tailscale 未开 accept-dns 时配置; yes: 总是配置; no: 不配置
-# 不建议在 /etc/resolv.conf 不是 resolved stub 的机器上开 accept-dns: tailscale 会进入 direct 模式改写 resolv.conf
+#   不建议在 /etc/resolv.conf 不是 resolved stub 的机器上开 accept-dns: tailscale 会进入 direct 模式改写 resolv.conf
+# macOS: auto/yes 时自动关闭 tailscale 的 accept-dns(否则公网查询绕过 mihomo 被污染,stop/uninstall 时恢复),
+#   再用 configd 动态配置把 <tailnet>.ts.net 交给 MAGICDNS_IP 并设为搜索域;no: 都不处理
 MAGICDNS_LINK=auto
 # tailnet 域名后缀(用作短名的搜索域),auto 从 tailscale status 读取
 MAGICDNS_SUFFIX=auto

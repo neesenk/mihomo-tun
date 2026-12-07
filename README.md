@@ -60,6 +60,11 @@ mihomo 的 `config.yaml` 在启动时由脚本生成(`<配置目录>/mihomo/conf
 - `TAILNET_CIDRS`、`100.100.100.100/32` → Tailscale 的 `utunN`(比上面的 /11 更具体)
 - launchd 任务在网络变化时和每 60 秒检查一次,网关或 utun 变了就修正;
   Tailscale 的 utun 编号变化时,会自动重启 mihomo 以更新绑定的网卡
+- DNS:Tailscale 开着 accept-dns 时,`100.100.100.100` 是系统默认 resolver,公网查询由 tailscaled 从物理网卡
+  直接发给系统 DNS,绕过 mihomo,在国内会被污染(表现为插网线、换网络后被墙网站打不开)。
+  所以 launchd 任务会自动执行 `tailscale set --accept-dns=false`(`stop`/`uninstall` 时恢复),
+  再用 configd 动态配置把 `<tailnet>.ts.net` 交给 MagicDNS 并设为搜索域,节点短名照常可用。
+  `MAGICDNS_LINK=no` 关闭这一行为
 
 **mihomo 侧**
 - `auto-detect-interface` 会把出站 socket 绑定到物理网卡,所以 tailnet 内的代理节点(server 在 `100.64.0.0/10`、
